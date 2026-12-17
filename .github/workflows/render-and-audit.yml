@@ -1,4 +1,4 @@
-name: Deterministic MIDI, Headless FluidSynth WAV Render & Spectral Audit
+name: Deterministic MIDI, Bullet-Hell FluidSynth WAV Render & Spectral Audit
 
 on:
   push:
@@ -29,46 +29,44 @@ jobs:
         run: |
           python3 -m unittest discover -s test -v
 
-      - name: Generate byte-identical MIDI sequence
+      - name: Generate byte-identical 96-bar MIDI sequence
         run: |
           python3 scripts/generate_fallen_angel_riff.py
 
       - name: Render MIDI to 48 kHz WAV via FluidSynth
         run: |
           fluidsynth -ni /usr/share/sounds/sf2/FluidR3_GM.sf2 \
-            renders/fallen_angel_extended.mid \
+            renders/fallen_angel_bullet_hell.mid \
             -F renders/fallen_angel_raw.wav \
             -r 48000
 
-      - name: Master standard & sensory-safe (<= 680 Hz) WAV stems via SoX
+      - name: Master with crisp ear-safe 6.5 kHz roll-off via SoX
         run: |
-          sox renders/fallen_angel_raw.wav renders/fallen_angel_master.wav norm -1.0
-          sox renders/fallen_angel_raw.wav renders/fallen_angel_sanctuary_680hz.wav lowpass 680 norm -2.0
+          sox renders/fallen_angel_raw.wav renders/fallen_angel_bullet_hell_master.wav \
+            highpass 35 treble -3 6500 norm -1.0
 
-      - name: Run zero-dependency Python WAV peak & clipping audit
+      - name: Run zero-dependency Python WAV duration & clipping audit
         run: |
           python3 - << 'EOF'
           import wave, struct, hashlib
           from pathlib import Path
 
-          for name in ("fallen_angel_master.wav", "fallen_angel_sanctuary_680hz.wav"):
-              path = Path("renders") / name
-              with wave.open(str(path), "rb") as wf:
-                  frames = wf.readframes(wf.getnframes())
-                  samples = struct.unpack(f"<{len(frames)//2}h", frames)
-                  peak = max(abs(s) for s in samples) / 32768.0
-                  duration = wf.getnframes() / wf.getframerate()
-              digest = hashlib.sha256(path.read_bytes()).hexdigest()
-              print(f"{name}: duration={duration:.2f}s | peak={peak:.4f} | sha256={digest}")
-              assert peak < 0.99, f"Clipping detected in {name}: peak={peak}"
-              assert duration > 45.0, f"Unexpectedly short render in {name}"
+          path = Path("renders/fallen_angel_bullet_hell_master.wav")
+          with wave.open(str(path), "rb") as wf:
+              frames = wf.readframes(wf.getnframes())
+              samples = struct.unpack(f"<{len(frames)//2}h", frames)
+              peak = max(abs(s) for s in samples) / 32768.0
+              duration = wf.getnframes() / wf.getframerate()
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          print(f"{path.name}: duration={duration:.2f}s | peak={peak:.4f} | sha256={digest}")
+          assert peak < 0.99, f"Clipping detected: peak={peak}"
+          assert duration > 150.0, f"Expected ~160s 96-bar track, got {duration:.2f}s"
           EOF
 
-      - name: Upload rendered MIDI & WAV artifacts for mobile listening
+      - name: Upload rendered 2m40s bullet-hell WAV & MIDI artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: fallen-angel-riff-audio-renders
+          name: fallen-angel-bullet-hell-renders
           path: |
-            renders/fallen_angel_extended.mid
-            renders/fallen_angel_master.wav
-            renders/fallen_angel_sanctuary_680hz.wav
+            renders/fallen_angel_bullet_hell.mid
+            renders/fallen_angel_bullet_hell_master.wav
