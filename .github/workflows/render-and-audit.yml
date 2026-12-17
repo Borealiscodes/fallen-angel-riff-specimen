@@ -1,0 +1,74 @@
+name: Deterministic MIDI, Headless FluidSynth WAV Render & Spectral Audit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  render-and-audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install headless SoundFont & audio tools (FluidSynth + SoX)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fluidsynth fluid-soundfont-gm sox
+
+      - name: Run deterministic MIDI unit tests
+        run: |
+          python3 -m unittest discover -s test -v
+
+      - name: Generate byte-identical MIDI sequence
+        run: |
+          python3 scripts/generate_fallen_angel_riff.py
+
+      - name: Render MIDI to 48 kHz WAV via FluidSynth
+        run: |
+          fluidsynth -ni /usr/share/sounds/sf2/FluidR3_GM.sf2 \
+            renders/fallen_angel_extended.mid \
+            -F renders/fallen_angel_raw.wav \
+            -r 48000
+
+      - name: Master standard & sensory-safe (<= 680 Hz) WAV stems via SoX
+        run: |
+          sox renders/fallen_angel_raw.wav renders/fallen_angel_master.wav norm -1.0
+          sox renders/fallen_angel_raw.wav renders/fallen_angel_sanctuary_680hz.wav lowpass 680 norm -2.0
+
+      - name: Run zero-dependency Python WAV peak & clipping audit
+        run: |
+          python3 - << 'EOF'
+          import wave, struct, hashlib
+          from pathlib import Path
+
+          for name in ("fallen_angel_master.wav", "fallen_angel_sanctuary_680hz.wav"):
+              path = Path("renders") / name
+              with wave.open(str(path), "rb") as wf:
+                  frames = wf.readframes(wf.getnframes())
+                  samples = struct.unpack(f"<{len(frames)//2}h", frames)
+                  peak = max(abs(s) for s in samples) / 32768.0
+                  duration = wf.getnframes() / wf.getframerate()
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              print(f"{name}: duration={duration:.2f}s | peak={peak:.4f} | sha256={digest}")
+              assert peak < 0.99, f"Clipping detected in {name}: peak={peak}"
+              assert duration > 45.0, f"Unexpectedly short render in {name}"
+          EOF
+
+      - name: Upload rendered MIDI & WAV artifacts for mobile listening
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallen-angel-riff-audio-renders
+          path: |
+            renders/fallen_angel_extended.mid
+            renders/fallen_angel_master.wav
+            renders/fallen_angel_sanctuary_680hz.wav
