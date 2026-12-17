@@ -39,13 +39,14 @@ When a neurodivergent, trauma-impacted creator explores why a brief ~60-second m
 
 ```text
 fallen-angel-riff-specimen/
-├── README.md                            # Ethical charter, non-anthropomorphic boundary & lineage
-├── CONTRIBUTING.md                      # Zero-scraping, zero-voice-cloning & attribution rules
+├── README.md                                # Ethical charter, non-anthropomorphic boundary & lineage
+├── .github/
+│   └── workflows/
+│       └── render-and-audit.yml             # Headless FluidSynth WAV render & spectral CI check
 ├── scripts/
-│   └── generate_fallen_angel_riff.py    # Zero-dependency Python SMF (Type 1 MIDI) generator
-├── renders/                             # Local gitignored .mid / .wav outputs (FluidSynth)
+│   └── generate_fallen_angel_riff.py        # Zero-dependency Python SMF (Type 1 MIDI) generator
 └── test/
-    └── test_midi_determinism.py         # Verifies byte-identical MIDI output & SHA-256 hash
+    └── test_midi_determinism.py             # Verifies byte-identical MIDI output & SHA-256 hash
 ```
 
 ---
